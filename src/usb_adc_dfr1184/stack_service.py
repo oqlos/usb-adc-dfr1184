@@ -9,6 +9,7 @@ from typing import Any, TypeVar
 from .driver import DFR1184, DFR1184Config
 from .errors import DFR1184Error
 from .stack import ADCStack
+from .stacknet_ads1110 import bank_drivers_from_environment
 from .stacknet_ads1100 import StackNetADS1100, StackNetADS1100Config
 
 T = TypeVar("T")
@@ -31,6 +32,7 @@ def create_app(stack: ADCStack | None = None) -> Any:
         raise RuntimeError("install the API dependencies with: pip install '.[api]'") from error
 
     if stack is None:
+        bank_drivers = bank_drivers_from_environment(os.environ)
         stacknet_url = os.getenv("STACKNET_ADS1100_URL", "").strip()
         stacknet = (
             StackNetADS1100(
@@ -39,10 +41,11 @@ def create_app(stack: ADCStack | None = None) -> Any:
                     timeout=float(os.getenv("STACKNET_ADS1100_TIMEOUT", "0.8")),
                 )
             )
-            if stacknet_url
+            if stacknet_url and not bank_drivers
             else None
         )
         adc_stack = ADCStack(
+            bank_drivers=bank_drivers,
             dfr1184=DFR1184(dfr1184_config_from_environment()),
             stacknet_ads1100=stacknet,
             stacknet_channel=int(os.getenv("STACKNET_ADS1100_CHANNEL", "2")) if stacknet else None,
@@ -51,7 +54,7 @@ def create_app(stack: ADCStack | None = None) -> Any:
         adc_stack = stack
     app = FastAPI(
         title="OqlOS USB ADC Stack",
-        version="0.3.1",
+        version="0.4.0",
         description="MCP2221A, StackNet ADS1100 and Raspberry Pi UART DFR1184 ADC API",
     )
 

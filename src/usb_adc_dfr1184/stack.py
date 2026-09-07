@@ -100,6 +100,7 @@ class ADCStack:
         dfr1184: DFR1184 | None = None,
         stacknet_ads1100: SingleADCDriver | None = None,
         stacknet_channel: int | None = None,
+        bank_drivers: dict[int, SingleADCDriver] | None = None,
     ) -> None:
         self.mcp2221 = mcp2221 or _default_mcp2221()
         self.dfr1184 = dfr1184 or DFR1184()
@@ -111,6 +112,7 @@ class ADCStack:
             )
         self.stacknet_ads1100 = stacknet_ads1100
         self.stacknet_channel = stacknet_channel
+        self.bank_drivers = bank_drivers or {}
 
     @staticmethod
     def _channel(channel: int) -> int:
@@ -119,7 +121,9 @@ class ADCStack:
         return channel
 
     def _read_unlocked(self, channel: int, samples: int) -> dict[str, Any]:
-        if channel == 1:
+        if channel in self.bank_drivers:
+            reading = self.bank_drivers[channel].read_adc(1, samples=samples)
+        elif channel == 1:
             reading = self.mcp2221.read_adc(1, samples=samples)
         elif channel == self.stacknet_channel and self.stacknet_ads1100 is not None:
             reading = self.stacknet_ads1100.read_adc(1, samples=samples)
@@ -133,7 +137,11 @@ class ADCStack:
         reading: SerializableReading,
     ) -> dict[str, Any]:
         adapter = str(reading.to_dict().get("transport", ""))
-        if adapter == "stacknet-http+i2c":
+        if adapter == "stacknet-pahub2+i2c":
+            adapter = "stacknet-adc-ads1110"
+            physical_input = reading.to_dict()["physical_input"]
+            nominal_range = [0, 12]
+        elif adapter == "stacknet-http+i2c":
             adapter = "stacknet-adc-ads1100"
             physical_input = "ADS1100.AIN"
             nominal_range = [0, 8.192]
@@ -163,7 +171,7 @@ class ADCStack:
     def read_all_adc(self, samples: int = 1) -> list[dict[str, Any]]:
         if not 1 <= samples <= 10_000:
             raise ValueError("samples must be between 1 and 10000")
-        if self.stacknet_ads1100 is not None:
+        if self.stacknet_ads1100 is not None or self.bank_drivers:
             with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
                 futures = [
                     executor.submit(self._read_channel_for_batch, channel, samples)
@@ -205,7 +213,10 @@ class ADCStack:
         ]
 
     def _read_channel_for_batch(self, channel: int, samples: int) -> dict[str, Any]:
-        if channel == self.stacknet_channel:
+        if channel in self.bank_drivers:
+            adapter = "stacknet-adc-ads1110"
+            physical_input = self.bank_drivers[channel].physical_input
+        elif channel == self.stacknet_channel:
             adapter = "stacknet-adc-ads1100"
             physical_input = "ADS1100.AIN"
         elif channel == 1:
@@ -258,6 +269,9 @@ class ADCStack:
                 "stacknet-adc-ads1100",
                 self.stacknet_ads1100.health,
             )
+        for channel, driver in self.bank_drivers.items():
+            components[f"stacknet-adc-ads1110-ai{channel:02d}"] = self._component_health(
+                "stacknet-adc-ads1110", driver.health)
         ok = all(bool(component.get("ok")) for component in components.values())
         return {
             "ok": ok,

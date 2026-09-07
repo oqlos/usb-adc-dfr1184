@@ -82,3 +82,18 @@ Konto musi mieć jednocześnie uprawnienia do MCP2221A HID (reguła udev) i UART
 
 Odczyt DFR1184 przekraczający 11 V jest traktowany jako uszkodzona odpowiedź.
 Nominalna granica sprzętu pozostaje równa 10 V.
+
+## PaHUB2 / ADS1110: mieszane źródła (0.4.0)
+
+`STACKNET_ADC_URL=http://stacknet.local:8080` wybiera bank ADC.
+`STACKNET_ADC_CHANNEL_MAP={"ai02":1}` przypisuje PaHUB2 CH1 do AI02;
+AI01 i AI03 pozostają na BoardNet. Można mapować dowolne AI01–AI03 na
+CH0–CH2, np. `{"ai01":0,"ai02":1,"ai03":2}`. Konfiguracja jest
+ładowana przy starcie usługi, więc zmiana wymaga restartu usb-adc-stack.
+Przy niepustej mapie starszy STACKNET_ADS1100_URL jest ignorowany.
+Aby wrócić do BoardNet: mapa `{}` i pusty STACKNET_ADS1100_URL.
+
+Każdy odczyt zachowuje physical_input i adapter. Próbki starsze niż 1000 ms,
+nasycone, spoza 0–12 V lub z błędną tożsamością są odrzucane. Awaria
+StackNet oznacza brak tego pomiaru, bez cichego powrotu do innego czujnika.
+Kalibracja ciśnienia wymaga osobnego potwierdzenia po zmianie źródła.
